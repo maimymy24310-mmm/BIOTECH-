@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bio-Shrimp AI - Chẩn Đoán Màu Nước & Tính Liều Men Bột</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f7f4; color: #1b4332; margin: 0; padding: 15px; text-align: center; }
+        .container { max-width: 480px; margin: auto; background: #ffffff; padding: 20px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { font-size: 22px; color: #2d6a4f; margin-bottom: 5px; }
+        p.subtitle { font-size: 13px; color: #52796f; margin-top: 0; margin-bottom: 18px; }
+        .input-group { text-align: left; margin-bottom: 15px; }
+        label { font-weight: bold; font-size: 14px; display: block; margin-bottom: 4px; }
+        .helper-note { font-size: 12px; color: #6c757d; margin-bottom: 6px; display: block; }
+        input[type="number"] { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #95d5b2; border-radius: 10px; box-sizing: border-box; }
+        button { width: 100%; padding: 14px; font-size: 16px; font-weight: bold; color: white; background-color: #2d6a4f; border: none; border-radius: 10px; cursor: pointer; margin-top: 8px; }
+        button:hover { background-color: #1b4332; }
+        #webcam-container { margin-top: 15px; border-radius: 12px; overflow: hidden; display: flex; justify-content: center; }
+        canvas { border-radius: 12px; max-width: 100%; height: auto; border: 3px solid #74c69d; }
+        .result-box { margin-top: 18px; padding: 15px; border-radius: 12px; background-color: #d8f3dc; text-align: left; display: none; }
+        .status-title { font-size: 17px; font-weight: bold; color: #081c15; margin-bottom: 8px; }
+        .dosage-highlight { font-size: 18px; font-weight: bold; color: #d00000; background: #fff3b0; padding: 10px 12px; border-radius: 8px; display: block; margin: 8px 0; line-height: 1.4; }
+        .activation-box { background: #ffffff; border-left: 4px solid #2d6a4f; padding: 10px 12px; margin: 10px 0; border-radius: 6px; font-size: 13.5px; line-height: 1.5; }
+        .advice-text { font-size: 13.5px; line-height: 1.5; color: #1b4332; margin-top: 8px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🦐 BIOTECH 68 AI</h1>
+    <p class="subtitle">Hệ thống AI chẩn đoán màu nước & hướng dẫn ủ men bột IMO4</p>
+
+    <div class="input-group">
+        <label for="volume">1. Nhập thể tích nước vuông tôm (m³):</label>
+        <span class="helper-note">*(Mẹo tính: Diện tích m² × Mức nước sâu m = Số m³. VD: 1.500 m² sâu 1m = 1.500 m³)*</span>
+        <input type="number" id="volume" value="1500" placeholder="Ví dụ: 1500">
+    </div>
+
+    <button type="button" id="start-btn" onclick="init()">📷 Bật Camera Quét Mẫu Nước</button>
+    
+    <div id="webcam-container"></div>
+<div class="result-box" id="result-box">
+        <div class="status-title" id="water-status">Đang phân tích...</div>
+        <div class="dosage-highlight" id="dosage-result">Liều lượng: --</div>
+        <div class="activation-box" id="activation-guide"></div>
+        <div class="advice-text" id="advice-text"></div>
+    </div>
+</div>
+
+<!-- Thư viện TensorFlow.js và Teachable Machine -->
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+
+<script type="text/javascript">
+    // =========================================================================
+    // DÁN ĐƯỜNG LINK TEACHABLE MACHINE CỦA NHÓM BẠN VÀO DÒNG DƯỚI ĐÂY
+    // =========================================================================
+    const URL = "https://teachablemachine.withgoogle.com/models/ImjiIB-NC/"; 
+
+    let model, webcam, maxPredictions;
+
+    async function init() {
+        if (URL === "DAN_LINK_MÔ_HÌNH_CỦA_BẠN_VÀO_ĐÂY") {
+            alert("Bạn chưa dán link mô hình Teachable Machine vào code!");
+            return;
+        }
+        document.getElementById("start-btn").innerText = "⏳ Đang khởi động AI...";
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        const flip = false; 
+        webcam = new tmImage.Webcam(300, 300, flip); 
+        await webcam.setup({ facingMode: "environment" }); 
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+
+        document.getElementById("webcam-container").innerHTML = "";
+        document.getElementById("webcam-container").appendChild(webcam.canvas);
+        document.getElementById("start-btn").style.display = "none";
+        document.getElementById("result-box").style.display = "block";
+    }
+
+    async function loop() {
+        webcam.update(); 
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        
+        let highestProb = 0;
+        let bestClass = "";
+        for (let i = 0; i < maxPredictions; i++) {
+            if (prediction[i].probability > highestProb) {
+                highestProb = prediction[i].probability;
+                bestClass = prediction[i].className;
+            }
+        }
+
+        // Định mức chuẩn: 1 bịch (790g) dùng cho 1.000 - 2.000 m3 (trung bình 1.500 m3)
+        let volume = parseFloat(document.getElementById("volume").value) || 1500;
+        let baseBags = volume / 1500; 
+
+        let statusText = "";
+        let multiplier = 1.0;
+        let advice = "";
+        let probPercent = Math.round(highestProb * 100);
+        let classNameLower = bestClass.toLowerCase();
+
+        // PHÂN TÍCH TRẠNG THÁI MÀU NƯỚC & HỆ SỐ ĐIỀU CHỈNH LIỀU
+if (classNameLower.includes("trong") || classNameLower.includes("1")) {
+            statusText = `💧 Nước trong - Thiếu thức ăn tự nhiên (${probPercent}%)`;
+            multiplier = 1.2; // Tăng nhẹ 20% để gây màu nhanh
+            advice = "<b>Thời điểm tạt:</b> Tạt đều khắp ao vào lúc <b>8h00 - 9h00 sáng</b> nắng nhẹ để kích thích tảo khuê và sinh vật phù du phát triển tạo thức ăn tự nhiên.";
+        } 
+        else if (classNameLower.includes("tra") || classNameLower.includes("chuan") || classNameLower.includes("2")) {
+            statusText = `✅ Nước màu trà chuẩn - Đạt yêu cầu (${probPercent}%)`;
+            multiplier = 0.8; // Liều duy trì tiết kiệm
+            advice = "<b>Thời điểm tạt:</b> Ao đang đẹp, dùng liều duy trì định kỳ <b>7 - 10 ngày/lần</b> vào buổi sáng để ổn định hệ vi sinh.";
+        } 
+        else if (classNameLower.includes("xanh") || classNameLower.includes("tao") || classNameLower.includes("3")) {
+            statusText = `⚠️ Nước xanh đậm - Cảnh báo dư tảo độc (${probPercent}%)`;
+            multiplier = 1.3; // Tăng liều cắt tảo (tương đương mức 1000m3/bịch)
+            advice = "<b>Thời điểm tạt:</b> Tạt vào <b>ban đêm (20h00 - 21h00)</b> để lợi khuẩn Bacillus cạnh tranh dinh dưỡng và cắt tảo lam an toàn.";
+        } 
+        else {
+            statusText = `🚨 Nước đục phù sa / Ô nhiễm hữu cơ (${probPercent}%)`;
+            multiplier = 1.3; // Tăng liều xử lý đáy (tương đương mức 1000m3/bịch)
+            advice = "<b>Thời điểm tạt:</b> Tạt vào <b>chiều mát (16h00 - 17h00)</b> để vi sinh phân hủy mùn bã hữu cơ và giảm khí độc đáy ao.";
+        }
+
+        // Tính số bịch và số gram men bột
+        let finalBags = (baseBags * multiplier).toFixed(1);
+        let finalGrams = Math.round(baseBags * multiplier * 790);
+        
+        // Tính nguyên liệu phụ trợ để ủ kích hoạt 24h (tỷ lệ chuẩn: 1 bịch 790g + 20 lít nước + 1kg mật rỉ/đường)
+        let waterLitres = Math.round((finalGrams / 790) * 20);
+        let sugarGrams = Math.round((finalGrams / 790) * 1000);
+
+        document.getElementById("water-status").innerHTML = statusText;
+        document.getElementById("dosage-result").innerHTML = 
+            `Cần dùng: ${finalBags} bịch men bột (~${finalGrams}g)`;
+        
+        document.getElementById("activation-guide").innerHTML = 
+            `⏱️ <b>BẮT BUỘC Ủ KÍCH HOẠT 24 GIỜ TRƯỚC KHI TẠT:</b><br>` +
+`Hòa tan <b>${finalGrams}g men bột</b> + <b>${sugarGrams}g mật rỉ đường</b> (hoặc đường cát) vào <b>${waterLitres} lít nước sạch</b>. Đậy kín (hoặc sục khí) đủ <b>24 tiếng</b> để đánh thức lợi khuẩn rồi mới tạt xuống ao.`;
+
+        document.getElementById("advice-text").innerHTML = advice;
+    }
+</script>
+
+</body>
+</html>
